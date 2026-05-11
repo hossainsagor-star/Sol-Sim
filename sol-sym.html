@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, maximum-scale=1.0">
+  <title>Professional Solar System Simulator | Astronomy Education</title>
+  <style>
+    :root {
+      --bg: #020612;
+      --panel-bg: rgba(8, 15, 30, 0.78);
+      --panel-border: rgba(70, 130, 210, 0.4);
+      --text: #cdddf7;
+      --text-bright: #eef4ff;
+      --accent: #4d9cff;
+      --accent-glow: rgba(60, 140, 255, 0.55);
+      --danger: #f06565;
+      --slider-track: rgba(50, 90, 180, 0.35);
+      --slider-fill: #5098f0;
+      --glass-blur: blur(18px);
+      --font-mono: 'Cascadia Code', 'SF Mono', 'Consolas', 'Monaco', monospace;
+      --font-sans: system-ui, 'Segoe UI', Roboto, -apple-system, sans-serif;
+      --radius: 13px;
+      --transition: 0.2s ease-out;
+      --safe-b: env(safe-area-inset-bottom, 10px);
+      --safe-t: env(safe-area-inset-top, 8px);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: var(--font-sans);
+      color: var(--text);
+      touch-action: pan-x pan-y pinch-zoom; /* we handle gestures manually */
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    canvas#simCanvas {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    #uiLayer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #uiLayer > * { pointer-events: auto; }
+
+    /* ── Top control bar ── */
+    .top-bar {
+      position: absolute;
+      top: var(--safe-t);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      padding: 8px 14px;
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      box-shadow: 0 10px 35px rgba(0,0,0,0.6);
+      max-width: 96vw;
+      z-index: 20;
+    }
+    .top-bar button, .top-bar .speed-display, .top-bar input {
+      font-family: var(--font-sans);
+    }
+    .top-bar button {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text-bright);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: var(--transition);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .top-bar button:hover {
+      background: rgba(255,255,255,0.15);
+      border-color: var(--accent);
+      box-shadow: 0 0 18px var(--accent-glow);
+    }
+    .top-bar button:active {
+      background: rgba(255,255,255,0.22);
+      transform: scale(0.96);
+    }
+    .top-bar button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+    .speed-display {
+      background: rgba(0,0,0,0.35);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-bright);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--slider-track);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      background: white;
+      border: 2px solid var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+
+    /* ── Bottom panel ── */
+    .bottom-panel {
+      position: absolute;
+      bottom: var(--safe-b);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      justify-content: center;
+      padding: 10px 14px;
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      box-shadow: 0 10px 35px rgba(0,0,0,0.6);
+      max-width: 98vw;
+      overflow-x: auto;
+      z-index: 20;
+    }
+    .bottom-panel button {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-bright);
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: var(--transition);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .bottom-panel button:hover {
+      background: rgba(255,255,255,0.14);
+      border-color: var(--accent);
+    }
+    .bottom-panel button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+    .fps-display {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #78b8f0;
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fps-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #5f9;
+      box-shadow: 0 0 8px #5f9;
+    }
+
+    /* ── Info panel ── */
+    .info-panel {
+      position: absolute;
+      top: 100px;
+      right: 12px;
+      width: 260px;
+      max-width: 85vw;
+      background: var(--panel-bg);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      padding: 15px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+      z-index: 18;
+      font-size: 12px;
+      line-height: 1.5;
+      display: none;
+    }
+    .info-panel h3 {
+      color: var(--text-bright);
+      margin-bottom: 8px;
+      font-size: 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 5px;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .info-label { color: #90aac8; }
+    .info-value { color: #eef4ff; font-family: var(--font-mono); font-size: 11px; }
+    .info-panel .close-btn {
+      position: absolute;
+      top: 8px; right: 10px;
+      background: none;
+      border: none;
+      color: #8090b0;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .info-panel .close-btn:hover { color: white; background: rgba(255,255,255,0.1); }
+
+    /* ── Focus indicator ── */
+    .focus-indicator {
+      position: absolute;
+      bottom: 110px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+      background: rgba(0,0,0,0.7);
+      padding: 5px 16px;
+      border-radius: 20px;
+      border: 1px solid var(--accent);
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .focus-indicator.visible { opacity: 1; }
+
+    /* ── Responsive ── */
+    @media (max-width: 700px) {
+      .top-bar { gap: 4px; padding: 6px 8px; }
+      .top-bar button { padding: 6px 9px; font-size: 11px; border-radius: 6px; }
+      .speed-display { font-size: 10px; padding: 5px 8px; }
+      input[type="range"] { width: 70px; }
+      .bottom-panel { gap: 4px; padding: 8px 10px; }
+      .bottom-panel button { padding: 5px 8px; font-size: 10px; border-radius: 6px; }
+      .info-panel { top: auto; bottom: 130px; right: 5px; width: 220px; padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="simCanvas"></canvas>
+  <div id="uiLayer">
+    <!-- Top controls -->
+    <div class="top-bar">
+      <button id="btnPause" title="Pause/Play (Space)">⏯️</button>
+      <button id="btnReverse" title="Reverse time (R)">🔄</button>
+      <span class="speed-display" id="speedDisplay">1.0× <small style="opacity:0.7;">(365.3 d/s)</small></span>
+      <input type="range" id="speedSlider" min="-5" max="6.5" step="0.01" value="0" title="Time speed: -5=slowest, 6.5=fastest (log)">
+      <button id="btnZoomIn" title="Zoom In (+/-)">🔍+</button>
+      <button id="btnZoomOut" title="Zoom Out">🔍−</button>
+      <button id="btnResetCam" title="Reset Camera (F)">🏠</button>
+      <button id="btnFullscreen" title="Fullscreen">⛶</button>
+    </div>
+
+    <!-- Bottom panel with all planets & toggles -->
+    <div class="bottom-panel" id="bottomBar">
+      <button id="btnOrbits" class="active" title="Toggle orbits (O)">📐 Orbits</button>
+      <button id="btnLabels" class="active" title="Toggle labels (L)">🏷️ Labels</button>
+      <button id="btnAsteroids" class="active" title="Asteroid belt">☄️ Belt</button>
+      <span style="color:#8090b0; margin:0 4px;">|</span>
+      <button class="focus-btn" data-planet="sun" title="Focus Sun">☀️ Sun</button>
+      <button class="focus-btn" data-planet="mercury" title="Mercury">☿️ Merc</button>
+      <button class="focus-btn" data-planet="venus" title="Venus">♀️ Venus</button>
+      <button class="focus-btn" data-planet="earth" title="Earth">🌍 Earth</button>
+      <button class="focus-btn" data-planet="mars" title="Mars">♂️ Mars</button>
+      <button class="focus-btn" data-planet="jupiter" title="Jupiter">🪐 Jup</button>
+      <button class="focus-btn" data-planet="saturn" title="Saturn">🪐 Sat</button>
+      <button class="focus-btn" data-planet="uranus" title="Uranus">⛢ Ura</button>
+      <button class="focus-btn" data-planet="neptune" title="Neptune">♆ Nep</button>
+      <button class="focus-btn" data-planet="pluto" title="Pluto">♇ Pluto</button>
+      <span class="fps-display"><span class="fps-dot"></span> <span id="fpsValue">60</span> FPS</span>
+    </div>
+
+    <!-- Scientific info panel -->
+    <div class="info-panel" id="infoPanel">
+      <button class="close-btn" id="btnCloseInfo">✕</button>
+      <h3 id="infoTitle">Planet</h3>
+      <div class="info-row"><span class="info-label">Distance</span><span class="info-value" id="infoDist">—</span></div>
+      <div class="info-row"><span class="info-label">Orbital Period</span><span class="info-value" id="infoPeriod">—</span></div>
+      <div class="info-row"><span class="info-label">Diameter</span><span class="info-value" id="infoDiam">—</span></div>
+      <div class="info-row"><span class="info-label">Gravity</span><span class="info-value" id="infoGrav">—</span></div>
+      <div class="info-row"><span class="info-label">Rotation</span><span class="info-value" id="infoRot">—</span></div>
+      <div class="info-row"><span class="info-label">Moons</span><span class="info-value" id="infoMoons">—</span></div>
+      <div class="info-row"><span class="info-label">Current angle</span><span class="info-value" id="infoAngle">—</span></div>
+    </div>
+
+    <div class="focus-indicator" id="focusIndicator"></div>
+  </div>
+
+  <script>
+    (function() {
+      // ═══════════════════════════════════════════
+      // SCIENTIFIC CONSTANTS & PLANET DATABASE
+      // ═══════════════════════════════════════════
+      const AU_SCALE = 180;          // pixels per AU at zoom=1 (visual compression)
+      const BASE_SIZE = 1.8;        // planet size scale factor
+
+      const PLANETS = [
+        { id:'mercury', name:'Mercury', aAU:0.387, e:0.2056, periodY:0.2408, diamKm:4879, color:'#b0a8a0', grad:'#d5ccc0', grav:3.7, rotDays:58.6, moons:0, type:'rocky' },
+        { id:'venus',   name:'Venus',   aAU:0.723, e:0.0068, periodY:0.6152, diamKm:12104,color:'#e8cda0', grad:'#f5deb3', grav:8.87,rotDays:-243.0,moons:0, type:'rocky' },
+        { id:'earth',   name:'Earth',   aAU:1.0,   e:0.0167, periodY:1.0,    diamKm:12742,color:'#4499cc', grad:'#88ccf0', grav:9.81,rotDays:1.0,   moons:1, type:'rocky', hasMoon:true },
+        { id:'mars',    name:'Mars',    aAU:1.524, e:0.0934, periodY:1.881,  diamKm:6779, color:'#d45a3a', grad:'#e87850', grav:3.72,rotDays:1.03,  moons:2, type:'rocky' },
+        { id:'jupiter', name:'Jupiter', aAU:5.203, e:0.0484, periodY:11.86,  diamKm:139820,color:'#c8b090', grad:'#e8d8c0', grav:24.79,rotDays:0.41, moons:95,type:'gas_giant' },
+        { id:'saturn',  name:'Saturn',  aAU:9.537, e:0.0541, periodY:29.46,  diamKm:116460,color:'#e8d5a0', grad:'#f5e8c8', grav:10.44,rotDays:0.45, moons:146,type:'gas_giant', hasRings:true },
+        { id:'uranus',  name:'Uranus',  aAU:19.19, e:0.0472, periodY:84.01,  diamKm:50724, color:'#90c8d8', grad:'#b8e8f0', grav:8.87,rotDays:-0.72, moons:27,type:'ice_giant' },
+        { id:'neptune', name:'Neptune', aAU:30.07, e:0.0086, periodY:164.8,  diamKm:49244, color:'#3355cc', grad:'#5578e8', grav:11.15,rotDays:0.67, moons:16,type:'ice_giant' },
+        { id:'pluto',   name:'Pluto',   aAU:39.48, e:0.2488, periodY:248.1,  diamKm:2377, color:'#c8c0b8', grad:'#e0d8d0', grav:0.62,rotDays:-6.39, moons:5,type:'dwarf' }
+      ];
+
+      // ═══════════════════════════════════════════
+      // GLOBAL STATE (no memory leaks, stable)
+      // ═══════════════════════════════════════════
+      const state = {
+        time: 0,                 // years
+        timeScale: 1.0,
+        paused: false,
+        showOrbits: true,
+        showLabels: true,
+        showAsteroids: true,
+        focusTarget: null,       // planet id or null
+        cameraX: 0, cameraY: 0,
+        cameraZoom: 0.65,        // logarithmic zoom (0 = 1x linear)
+        targetCamX: 0, targetCamY: 0, targetCamZoom: 0.65,
+        dragging: false,
+        dragStartX:0, dragStartY:0,
+        camStartX:0, camStartY:0,
+        velocityX:0, velocityY:0,
+        pinchDist0:0, pinchZoom0:0,
+        lastTime: performance.now(),
+        fps: 60, fpsFrames:0, fpsLastTime: performance.now(),
+        hoveredPlanet: null,
+        selectedPlanetId: null,
+        infoVisible: false,
+      };
+
+      // ═══════════════════════════════════════════
+      // UTILITIES
+      // ═══════════════════════════════════════════
+      const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
+      const lerp = (a,b,t)=>a+(b-a)*t;
+      const safeAngle = a => { let r=a%(2*Math.PI); return r<0?r+2*Math.PI:r; };
+      const log2linear = zoom => Math.pow(2.5, zoom);
+      const linear2log = lin => Math.log(Math.max(0.0001,lin))/Math.log(2.5);
+
+      // ═══════════════════════════════════════════
+      // CANVAS SETUP (crisp, retina-aware)
+      // ═══════════════════════════════════════════
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+      let W=0, H=0, dpr=1;
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio||1, 2);
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = W * dpr; canvas.height = H * dpr;
+        canvas.style.width = W+'px'; canvas.style.height = H+'px';
+        ctx.setTransform(1,0,0,1,0,0);
+        ctx.scale(dpr,dpr);
+        starfieldNeedsRegen = true;
+      }
+      window.addEventListener('resize', debounce(resizeCanvas, 120));
+      window.addEventListener('orientationchange', ()=>setTimeout(resizeCanvas, 200));
+      function debounce(fn, ms){ let t; return ()=>{ clearTimeout(t); t=setTimeout(fn,ms); }; }
+
+      // ═══════════════════════════════════════════
+      // STARFIELD (beautiful, reusable)
+      // ═══════════════════════════════════════════
+      let starfieldCanvas = null, starfieldNeedsRegen = true;
+      function generateStarfield() {
+        const sw = Math.max(W*2, 4000), sh = Math.max(H*2, 4000);
+        const off = document.createElement('canvas');
+        off.width = sw; off.height = sh;
+        const octx = off.getContext('2d');
+        const grad = octx.createRadialGradient(sw/2,sh/2,0,sw/2,sh/2,Math.max(sw,sh)*0.7);
+        grad.addColorStop(0,'#020818'); grad.addColorStop(0.5,'#010615'); grad.addColorStop(1,'#000008');
+        octx.fillStyle = grad; octx.fillRect(0,0,sw,sh);
+        for(let i=0;i<3600;i++){
+          const x=Math.random()*sw, y=Math.random()*sh;
+          const r=Math.random()<0.03?Math.random()*2.2+0.8:Math.random()*1.1+0.15;
+          const alpha=0.3+Math.random()*0.7;
+          const col = Math.random()<0.08?`rgba(180,200,255,${alpha})`:
+                    Math.random()<0.15?`rgba(255,220,180,${alpha})`:
+                    Math.random()<0.2?`rgba(255,255,220,${alpha})`:`rgba(255,255,255,${alpha})`;
+          octx.beginPath(); octx.arc(x,y,r,0,Math.PI*2); octx.fillStyle=col; octx.fill();
+          if(alpha>0.92&&r>0.8){
+            const glow=octx.createRadialGradient(x,y,0,x,y,r*3);
+            glow.addColorStop(0,`rgba(255,255,255,${alpha*0.6})`); glow.addColorStop(1,'rgba(255,255,255,0)');
+            octx.beginPath(); octx.arc(x,y,r*3,0,Math.PI*2); octx.fillStyle=glow; octx.fill();
+          }
+        }
+        starfieldCanvas = off;
+        starfieldNeedsRegen = false;
+      }
+
+      // ═══════════════════════════════════════════
+      // PLANET TEXTURE GENERATOR (procedural, cached)
+      // ═══════════════════════════════════════════
+      const texCache = new Map();
+      function getPlanetTexture(p) {
+        if(texCache.has(p.id)) return texCache.get(p.id);
+        const sz=256, half=sz/2;
+        const c=document.createElement('canvas'); c.width=c.height=sz;
+        const t=c.getContext('2d');
+        const grad=t.createRadialGradient(half*0.7,half*0.45,half*0.05,half,half,half*1.05);
+        grad.addColorStop(0,p.grad||p.color); grad.addColorStop(0.55,p.color); grad.addColorStop(0.9,'#111'); grad.addColorStop(1,'#050505');
+        t.fillStyle=grad; t.beginPath(); t.arc(half,half,half*0.96,0,Math.PI*2); t.fill();
+        t.globalCompositeOperation='overlay';
+        for(let i=0;i<200;i++){
+          const dx=(Math.random()-0.5)*sz*1.4, dy=(Math.random()-0.5)*sz*1.4;
+          const dist=Math.hypot(dx,dy)/half;
+          if(dist<0.94){ t.fillStyle=`rgba(${Math.random()>0.5?255:0},${Math.random()>0.5?200:40},${Math.random()>0.5?180:20},${(1-dist)*0.3*Math.random()})`; t.beginPath(); t.arc(half+dx,half+dy,2+Math.random()*6,0,Math.PI*2); t.fill(); }
+        }
+        t.globalCompositeOperation='source-over';
+        if(p.type==='rocky'&&['earth','venus'].includes(p.id)){
+          const rim=t.createRadialGradient(half,half,half*0.85,half,half,half*1.02);
+          rim.addColorStop(0,'rgba(255,255,255,0)'); rim.addColorStop(0.9,'rgba(140,190,255,0.3)'); rim.addColorStop(1,'rgba(100,160,240,0.5)');
+          t.fillStyle=rim; t.beginPath(); t.arc(half,half,half*1.02,0,Math.PI*2); t.fill();
+        }
+        texCache.set(p.id,c);
+        if(p.hasRings) genRingTexture(p);
+        return c;
+      }
+      function genRingTexture(p){
+        const sz=512, half=sz/2;
+        const rc=document.createElement('canvas'); rc.width=rc.height=sz;
+        const rctx=rc.getContext('2d');
+        for(let r=half*1.15; r>half*0.92; r-=1.5){
+          const alpha=0.08+Math.random()*0.35;
+          rctx.strokeStyle=`hsla(${35+Math.random()*25},50%,65%,${alpha})`;
+          rctx.lineWidth=0.8+Math.random()*2.5;
+          rctx.beginPath(); rctx.arc(half,half,r,0,Math.PI*2); rctx.stroke();
+        }
+        texCache.set(p.id+'_rings',rc);
+      }
+      function getRingTexture(p){ return p.hasRings?texCache.get(p.id+'_rings'):null; }
+
+      // ═══════════════════════════════════════════
+      // ORBITAL MECHANICS (Kepler equation solver)
+      // ═══════════════════════════════════════════
+      function getPlanetPos(planet, timeY){
+        const a = planet.aAU * AU_SCALE;
+        const e = planet.e;
+        const period = planet.periodY;
+        if(period<=0) return {x:0,y:0,trueAnom:0};
+        const M = safeAngle((timeY/period)*2*Math.PI);
+        let E = M;
+        for(let i=0;i<12;i++){
+          const dE = (E - e*Math.sin(E) - M) / (1 - e*Math.cos(E));
+          E -= dE;
+          if(Math.abs(dE)<1e-10) break;
+        }
+        const cosE=Math.cos(E), sinE=Math.sin(E);
+        const sqrt1me2=Math.sqrt(1-e*e);
+        const x = a*(cosE - e);
+        const y = a*sqrt1me2*sinE;
+        const trueAnom = Math.atan2(y, x);
+        return {x, y, trueAnom: safeAngle(trueAnom)};
+      }
+
+      // ═══════════════════════════════════════════
+      // CAMERA SYSTEM (infinite zoom, smooth)
+      // ═══════════════════════════════════════════
+      function updateCamera(dt){
+        const smooth = clamp(1-Math.exp(-8*dt), 0.05, 1);
+        if(state.focusTarget){
+          const p = PLANETS.find(p=>p.id===state.focusTarget);
+          if(p){
+            const pos = getPlanetPos(p, state.time);
+            state.targetCamX = pos.x;
+            state.targetCamY = pos.y;
+          }
+        }
+        state.cameraX = lerp(state.cameraX, state.targetCamX, smooth);
+        state.cameraY = lerp(state.cameraY, state.targetCamY, smooth);
+        state.cameraZoom = lerp(state.cameraZoom, state.targetCamZoom, smooth);
+        if(!state.dragging && !state.focusTarget){
+          state.targetCamX += state.velocityX*dt;
+          state.targetCamY += state.velocityY*dt;
+          state.velocityX *= Math.exp(-3.5*dt);
+          state.velocityY *= Math.exp(-3.5*dt);
+          if(Math.abs(state.velocityX)<0.3) state.velocityX=0;
+          if(Math.abs(state.velocityY)<0.3) state.velocityY=0;
+        }
+        // wide zoom limits (user can zoom almost infinitely)
+        state.cameraZoom = clamp(state.cameraZoom, -8, 8);
+        state.targetCamZoom = clamp(state.targetCamZoom, -8, 8);
+      }
+
+      function worldToScreen(wx,wy){
+        const scale = log2linear(state.cameraZoom);
+        return {x: (wx-state.cameraX)*scale + W/2, y: (wy-state.cameraY)*scale + H/2};
+      }
+      function screenToWorld(sx,sy){
+        const scale = log2linear(state.cameraZoom);
+        return {x: (sx-W/2)/scale + state.cameraX, y: (sy-H/2)/scale + state.cameraY};
+      }
+
+      // ═══════════════════════════════════════════
+      // INPUT HANDLING (mouse, touch, keyboard)
+      // ═══════════════════════════════════════════
+      function setupInput(){
+        canvas.addEventListener('mousedown', e=>{
+          state.dragging=true; state.dragStartX=e.clientX; state.dragStartY=e.clientY;
+          state.camStartX=state.targetCamX; state.camStartY=state.targetCamY;
+          state.velocityX=0; state.velocityY=0;
+          if(state.focusTarget){ state.focusTarget=null; updateFocusUI(); }
+          canvas.style.cursor='grabbing';
+        });
+        canvas.addEventListener('mousemove', e=>{
+          if(!state.dragging) { checkHover(screenToWorld(e.clientX,e.clientY)); return; }
+          const dx=e.clientX-state.dragStartX, dy=e.clientY-state.dragStartY;
+          const scale=log2linear(state.cameraZoom);
+          state.targetCamX = state.camStartX - dx/scale;
+          state.targetCamY = state.camStartY - dy/scale;
+          state.velocityX = -dx/scale; state.velocityY = -dy/scale;
+        });
+        const endDrag = ()=>{
+          if(state.dragging){ state.dragging=false; canvas.style.cursor='default'; }
+        };
+        canvas.addEventListener('mouseup', endDrag);
+        canvas.addEventListener('mouseleave', endDrag);
+        canvas.addEventListener('wheel', e=>{
+          e.preventDefault();
+          const delta = -e.deltaY*0.001;
+          state.targetCamZoom = clamp(state.targetCamZoom+delta, -8, 8);
+          state.cameraZoom = clamp(state.cameraZoom+delta*0.5, -8, 8);
+          const before = screenToWorld(e.clientX,e.clientY);
+          const after = screenToWorld(e.clientX,e.clientY);
+          state.targetCamX += before.x-after.x;
+          state.targetCamY += before.y-after.y;
+        }, {passive:false});
+        canvas.addEventListener('dblclick', e=>{
+          const pos = screenToWorld(e.clientX,e.clientY);
+          const near = findNearestPlanet(pos, 4);
+          if(near){ state.focusTarget=near.id; state.selectedPlanetId=near.id; showInfoPanel(near); updateFocusUI(); }
+        });
+        canvas.addEventListener('click', e=>{
+          const pos = screenToWorld(e.clientX,e.clientY);
+          const near = findNearestPlanet(pos, 3);
+          if(near){ state.selectedPlanetId=near.id; showInfoPanel(near); }
+          else { state.selectedPlanetId=null; hideInfoPanel(); }
+        });
+        canvas.addEventListener('touchstart', e=>{
+          e.preventDefault();
+          if(e.touches.length===1){
+            state.dragging=true; state.dragStartX=e.touches[0].clientX; state.dragStartY=e.touches[0].clientY;
+            state.camStartX=state.targetCamX; state.camStartY=state.targetCamY;
+            state.velocityX=0; state.velocityY=0;
+            if(state.focusTarget){ state.focusTarget=null; updateFocusUI(); }
+          } else if(e.touches.length===2){
+            state.dragging=false;
+            state.pinchDist0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+            state.pinchZoom0=state.targetCamZoom;
+          }
+        }, {passive:false});
+        canvas.addEventListener('touchmove', e=>{
+          e.preventDefault();
+          if(e.touches.length===1 && state.dragging){
+            const dx=e.touches[0].clientX-state.dragStartX, dy=e.touches[0].clientY-state.dragStartY;
+            const scale=log2linear(state.cameraZoom);
+            state.targetCamX=state.camStartX-dx/scale; state.targetCamY=state.camStartY-dy/scale;
+          } else if(e.touches.length===2){
+            const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+            if(state.pinchDist0>0){
+              const ratio=dist/state.pinchDist0;
+              const logDelta=Math.log(ratio)/Math.log(2.5);
+              state.targetCamZoom=clamp(state.pinchZoom0+logDelta*1.2, -8,8);
+              state.cameraZoom=state.targetCamZoom;
+            }
+          }
+        }, {passive:false});
+        canvas.addEventListener('touchend', ()=>{ state.dragging=false; });
+        window.addEventListener('keydown', e=>{
+          const pan=80/log2linear(state.cameraZoom);
+          switch(e.key){
+            case ' ': e.preventDefault(); state.paused=!state.paused; updatePauseBtn(); break;
+            case 'r': state.timeScale = state.timeScale<0 ? Math.abs(state.timeScale) : -Math.abs(state.timeScale); updateSpeedDisplay(); break;
+            case 'f': state.focusTarget=null; state.targetCamX=0; state.targetCamY=0; state.targetCamZoom=0.65; updateFocusUI(); break;
+            case 'ArrowLeft': case 'a': state.targetCamX-=pan; if(state.focusTarget){state.focusTarget=null;updateFocusUI();} break;
+            case 'ArrowRight': case 'd': state.targetCamX+=pan; if(state.focusTarget){state.focusTarget=null;updateFocusUI();} break;
+            case 'ArrowUp': case 'w': state.targetCamY-=pan; if(state.focusTarget){state.focusTarget=null;updateFocusUI();} break;
+            case 'ArrowDown': case 's': state.targetCamY+=pan; if(state.focusTarget){state.focusTarget=null;updateFocusUI();} break;
+            case '+': case '=': state.targetCamZoom=clamp(state.targetCamZoom-0.15,-8,8); break;
+            case '-': state.targetCamZoom=clamp(state.targetCamZoom+0.15,-8,8); break;
+            case '0': state.timeScale=1.0; speedSlider.value=0; updateSpeedDisplay(); break;
+            case 'o': state.showOrbits=!state.showOrbits; updateOrbitBtn(); break;
+            case 'l': state.showLabels=!state.showLabels; updateLabelBtn(); break;
+          }
+        });
+      }
+
+      function findNearestPlanet(worldPos, maxDist){
+        let best=null, bestD=Infinity;
+        for(const p of PLANETS){
+          const pos=getPlanetPos(p, state.time);
+          const d=Math.hypot(worldPos.x-pos.x, worldPos.y-pos.y);
+          if(d<maxDist && d<bestD){ bestD=d; best=p; }
+        }
+        return best;
+      }
+      function checkHover(wp){
+        const near=findNearestPlanet(wp,2.5);
+        state.hoveredPlanet=near?near.id:null;
+        canvas.style.cursor=state.hoveredPlanet?'pointer':(state.dragging?'grabbing':'default');
+      }
+
+      // ═══════════════════════════════════════════
+      // UI UPDATES & INFO PANEL
+      // ═══════════════════════════════════════════
+      function updatePauseBtn(){ btnPause.textContent=state.paused?'▶️ Play':'⏯️ Pause'; btnPause.classList.toggle('active',state.paused); }
+      function updateSpeedDisplay(){
+        const abs=Math.abs(state.timeScale);
+        const daysPerSec = abs*365.256;
+        speedDisplay.innerHTML = `${state.timeScale<0?'−':''}${abs<100?abs.toFixed(2):abs.toFixed(0)}× <small style="opacity:0.7;">(${daysPerSec.toFixed(1)} d/s)</small>`;
+        speedSlider.value = linear2log(abs);
+      }
+      function updateOrbitBtn(){ btnOrbits.classList.toggle('active',state.showOrbits); }
+      function updateLabelBtn(){ btnLabels.classList.toggle('active',state.showLabels); }
+      function showInfoPanel(p){
+        const pos=getPlanetPos(p, state.time);
+        const distAU=Math.hypot(pos.x,pos.y)/AU_SCALE;
+        infoTitle.textContent=p.name;
+        infoDist.textContent=`${distAU.toFixed(3)} AU (${(distAU*149.6).toFixed(1)}M km)`;
+        infoPeriod.textContent=`${p.periodY.toFixed(2)} yr (${(p.periodY*365.25).toFixed(0)} d)`;
+        infoDiam.textContent=`${p.diamKm.toLocaleString()} km`;
+        infoGrav.textContent=`${p.grav.toFixed(2)} m/s² (${(p.grav/9.81).toFixed(2)} g)`;
+        infoRot.textContent=`${Math.abs(p.rotDays).toFixed(2)} days${p.rotDays<0?' (retro)':''}`;
+        infoMoons.textContent=p.moons+(p.hasMoon?' + Moon':'');
+        infoAngle.textContent=`${(pos.trueAnom*180/Math.PI).toFixed(1)}°`;
+        infoPanel.style.display='block'; state.infoVisible=true; state.selectedPlanetId=p.id;
+      }
+      function hideInfoPanel(){ infoPanel.style.display='none'; state.infoVisible=false; state.selectedPlanetId=null; }
+      function updateInfoPanelIfSelected(){
+        if(!state.selectedPlanetId || !state.infoVisible) return;
+        const p=PLANETS.find(p=>p.id===state.selectedPlanetId);
+        if(p) showInfoPanel(p);
+      }
+      function updateFocusUI(){
+        const indicator = document.getElementById('focusIndicator');
+        if(state.focusTarget){
+          const p=PLANETS.find(p=>p.id===state.focusTarget);
+          indicator.textContent = p?`🔭 Focusing: ${p.name}`:'';
+          indicator.classList.add('visible');
+        }else{ indicator.classList.remove('visible'); }
+        document.querySelectorAll('.focus-btn').forEach(b=>{
+          const pid=b.dataset.planet;
+          if(pid==='sun') b.classList.toggle('active', state.focusTarget===null && state.targetCamX===0 && state.targetCamY===0);
+          else b.classList.toggle('active', state.focusTarget===pid);
+        });
+      }
+
+      // ═══════════════════════════════════════════
+      // RENDERING ENGINE
+      // ═══════════════════════════════════════════
+      function drawSun(){
+        const sp=worldToScreen(0,0);
+        const scale=log2linear(state.cameraZoom);
+        const r=Math.max(7, 26*scale*0.7);
+        if(sp.x<-r*3||sp.x>W+r*3||sp.y<-r*3||sp.y>H+r*3) return;
+        for(let i=5;i>=0;i--){
+          const gr=ctx.createRadialGradient(sp.x,sp.y,r*0.9,sp.x,sp.y,r*(1+i*1.1));
+          gr.addColorStop(0,`rgba(255,200,60,${0.04/(i+0.7)})`);
+          gr.addColorStop(0.5,`rgba(255,140,20,${0.03/(i+0.7)})`);
+          gr.addColorStop(1,'rgba(255,60,10,0)');
+          ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(sp.x,sp.y,r*(1+i*1.1),0,Math.PI*2); ctx.fill();
+        }
+        const sg=ctx.createRadialGradient(sp.x-r*0.2,sp.y-r*0.25,r*0.05,sp.x,sp.y,r);
+        sg.addColorStop(0,'#fffde0'); sg.addColorStop(0.25,'#ffe880'); sg.addColorStop(0.55,'#ffb830'); sg.addColorStop(0.8,'#e87010'); sg.addColorStop(1,'#a03008');
+        ctx.fillStyle=sg; ctx.beginPath(); ctx.arc(sp.x,sp.y,r,0,Math.PI*2); ctx.fill();
+      }
+      function drawPlanet(pd){
+        const pos=getPlanetPos(pd, state.time);
+        const sp=worldToScreen(pos.x, pos.y);
+        const scale=log2linear(state.cameraZoom);
+        const diam=Math.max(3.5, (pd.diamKm/6000)*BASE_SIZE*scale);
+        if(sp.x<-diam*4||sp.x>W+diam*4||sp.y<-diam*4||sp.y>H+diam*4) return;
+        if(state.hoveredPlanet===pd.id||state.selectedPlanetId===pd.id){
+          const hl=ctx.createRadialGradient(sp.x,sp.y,diam*0.5,sp.x,sp.y,diam*2.2);
+          hl.addColorStop(0,'rgba(255,255,255,0.35)'); hl.addColorStop(1,'rgba(255,255,255,0)');
+          ctx.fillStyle=hl; ctx.beginPath(); ctx.arc(sp.x,sp.y,diam*2.2,0,Math.PI*2); ctx.fill();
+        }
+        if(['earth','venus','jupiter','saturn','uranus','neptune'].includes(pd.id)){
+          const atmo=ctx.createRadialGradient(sp.x,sp.y,diam*0.55,sp.x,sp.y,diam*1.25);
+          atmo.addColorStop(0,'rgba(255,255,255,0)'); atmo.addColorStop(0.6,pd.type==='gas_giant'?'rgba(200,180,150,0.2)':'rgba(140,190,240,0.25)'); atmo.addColorStop(1,'rgba(255,255,255,0)');
+          ctx.fillStyle=atmo; ctx.beginPath(); ctx.arc(sp.x,sp.y,diam*1.25,0,Math.PI*2); ctx.fill();
+        }
+        const tex=getPlanetTexture(pd);
+        ctx.save(); ctx.beginPath(); ctx.arc(sp.x,sp.y,diam,0,Math.PI*2); ctx.clip();
+        ctx.translate(sp.x,sp.y); ctx.rotate(pos.trueAnom||0);
+        ctx.drawImage(tex, -diam*1.05, -diam*1.05, diam*2.1, diam*2.1);
+        ctx.rotate(-(pos.trueAnom||0)); ctx.translate(-sp.x,-sp.y); ctx.restore();
+        const shadow=ctx.createRadialGradient(sp.x+diam*0.3,sp.y-diam*0.1,diam*0.15,sp.x,sp.y,diam*1.05);
+        shadow.addColorStop(0,'rgba(0,0,0,0)'); shadow.addColorStop(0.5,'rgba(0,0,0,0)'); shadow.addColorStop(0.85,'rgba(0,0,0,0.45)'); shadow.addColorStop(1,'rgba(0,0,0,0.7)');
+        ctx.fillStyle=shadow; ctx.beginPath(); ctx.arc(sp.x,sp.y,diam,0,Math.PI*2); ctx.fill();
+        if(pd.hasRings){
+          const ringTex=getRingTexture(pd); if(ringTex){
+            const ro=diam*2.4, ri=diam*1.3;
+            ctx.save(); ctx.beginPath(); ctx.arc(sp.x,sp.y,ro,0,Math.PI*2); ctx.arc(sp.x,sp.y,ri,0,Math.PI*2,true); ctx.clip();
+            ctx.drawImage(ringTex, sp.x-ro, sp.y-ro, ro*2, ro*2); ctx.restore();
+          }
+        }
+        if(pd.hasMoon){
+          const moonAngle=state.time*13.37*2*Math.PI;
+          const md=diam*3.5; const mx=sp.x+Math.cos(moonAngle)*md, my=sp.y+Math.sin(moonAngle)*md;
+          const mr=diam*0.25;
+          const mg=ctx.createRadialGradient(mx-mr*0.3,my-mr*0.4,mr*0.1,mx,my,mr);
+          mg.addColorStop(0,'#e8e8e0'); mg.addColorStop(0.7,'#c8c8c0'); mg.addColorStop(1,'#606060');
+          ctx.fillStyle=mg; ctx.beginPath(); ctx.arc(mx,my,mr,0,Math.PI*2); ctx.fill();
+        }
+      }
+      function drawLabel(pd){
+        const pos=getPlanetPos(pd, state.time); const sp=worldToScreen(pos.x,pos.y);
+        const scale=log2linear(state.cameraZoom); const diam=Math.max(3.5, (pd.diamKm/6000)*BASE_SIZE*scale);
+        const fontSize=clamp(10*Math.sqrt(scale),8,16);
+        ctx.fillStyle='rgba(220,230,255,0.9)'; ctx.font=`${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign='center'; ctx.fillText(pd.name, sp.x, sp.y-diam-10);
+      }
+      function drawOrbits(){
+        const scale=log2linear(state.cameraZoom);
+        for(const p of PLANETS){
+          const a=p.aAU*AU_SCALE, e=p.e, b=a*Math.sqrt(1-e*e), cx=-a*e;
+          const sc=worldToScreen(cx,0); const aPx=a*scale, bPx=b*scale;
+          if(aPx>0.5){
+            ctx.strokeStyle='rgba(100,140,200,0.35)'; ctx.lineWidth=0.7; ctx.setLineDash([4,8]);
+            ctx.beginPath(); ctx.ellipse(sc.x,sc.y,aPx,bPx,0,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+          }
+        }
+      }
+      function drawAsteroids(){
+        const scale=log2linear(state.cameraZoom);
+        const sp=worldToScreen(0,0);
+        for(let i=0;i<600;i++){
+          const angle=((i*137.508+12345)%360)*Math.PI/180;
+          const distAU=2.1+(3.3-2.1)*((i*0.618033)%1);
+          const rPx=distAU*AU_SCALE*scale;
+          const ax=sp.x+Math.cos(angle)*rPx, ay=sp.y+Math.sin(angle)*rPx;
+          if(ax>-5&&ax<W+5&&ay>-5&&ay<H+5){
+            ctx.fillStyle=`rgba(180,170,155,${0.25+((i*73)%100)/300})`;
+            ctx.beginPath(); ctx.arc(ax,ay,0.6+((i*31)%10)*0.1,0,Math.PI*2); ctx.fill();
+          }
+        }
+      }
+
+      function render(now){
+        const dt=clamp((now-state.lastTime)/1000,0.001,0.2);
+        state.lastTime=now;
+        state.fpsFrames++;
+        if(now-state.fpsLastTime>=1000){
+          state.fps=Math.round(state.fpsFrames/((now-state.fpsLastTime)/1000));
+          state.fpsFrames=0; state.fpsLastTime=now;
+          fpsValue.textContent=state.fps;
+        }
+        if(!state.paused) state.time += state.timeScale*dt;
+        updateCamera(dt);
+        ctx.clearRect(0,0,W,H);
+        if(starfieldNeedsRegen) generateStarfield();
+        const sfScale=0.15, camLin=log2linear(state.cameraZoom);
+        const sfX=-state.cameraX*sfScale*camLin, sfY=-state.cameraY*sfScale*camLin;
+        ctx.drawImage(starfieldCanvas, sfX-starfieldCanvas.width/2, sfY-starfieldCanvas.height/2, starfieldCanvas.width, starfieldCanvas.height);
+        if(state.showAsteroids) drawAsteroids();
+        if(state.showOrbits) drawOrbits();
+        drawSun();
+        const sorted=PLANETS.map(p=>({p, pos:getPlanetPos(p,state.time)})).sort((a,b)=>a.pos.y-b.pos.y);
+        for(const s of sorted) drawPlanet(s.p);
+        if(state.showLabels) for(const s of sorted) drawLabel(s.p);
+        updateInfoPanelIfSelected();
+        requestAnimationFrame(render);
+      }
+
+      // ═══════════════════════════════════════════
+      // INITIALIZATION & EVENT BINDINGS
+      // ═══════════════════════════════════════════
+      const btnPause=document.getElementById('btnPause'), btnReverse=document.getElementById('btnReverse'),
+        speedSlider=document.getElementById('speedSlider'), speedDisplay=document.getElementById('speedDisplay'),
+        btnZoomIn=document.getElementById('btnZoomIn'), btnZoomOut=document.getElementById('btnZoomOut'),
+        btnReset=document.getElementById('btnResetCam'), btnFullscreen=document.getElementById('btnFullscreen'),
+        btnOrbits=document.getElementById('btnOrbits'), btnLabels=document.getElementById('btnLabels'),
+        btnAsteroids=document.getElementById('btnAsteroids'), fpsValue=document.getElementById('fpsValue'),
+        infoPanel=document.getElementById('infoPanel'), btnCloseInfo=document.getElementById('btnCloseInfo'),
+        infoTitle=document.getElementById('infoTitle'), infoDist=document.getElementById('infoDist'),
+        infoPeriod=document.getElementById('infoPeriod'), infoDiam=document.getElementById('infoDiam'),
+        infoGrav=document.getElementById('infoGrav'), infoRot=document.getElementById('infoRot'),
+        infoMoons=document.getElementById('infoMoons'), infoAngle=document.getElementById('infoAngle');
+      btnCloseInfo.addEventListener('click', hideInfoPanel);
+      btnPause.addEventListener('click', ()=>{ state.paused=!state.paused; updatePauseBtn(); });
+      btnReverse.addEventListener('click', ()=>{ state.timeScale=-state.timeScale; updateSpeedDisplay(); });
+      speedSlider.addEventListener('input', ()=>{
+        const log=parseFloat(speedSlider.value);
+        const abs=Math.pow(2.5, log);
+        state.timeScale = state.timeScale<0 ? -abs : abs;
+        updateSpeedDisplay();
+      });
+      btnZoomIn.addEventListener('click', ()=> state.targetCamZoom=clamp(state.targetCamZoom-0.25,-8,8));
+      btnZoomOut.addEventListener('click', ()=> state.targetCamZoom=clamp(state.targetCamZoom+0.25,-8,8));
+      btnReset.addEventListener('click', ()=>{ state.focusTarget=null; state.targetCamX=0; state.targetCamY=0; state.targetCamZoom=0.65; updateFocusUI(); });
+      btnFullscreen.addEventListener('click', ()=> document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen());
+      btnOrbits.addEventListener('click', ()=>{ state.showOrbits=!state.showOrbits; updateOrbitBtn(); });
+      btnLabels.addEventListener('click', ()=>{ state.showLabels=!state.showLabels; updateLabelBtn(); });
+      btnAsteroids.addEventListener('click', ()=>{ state.showAsteroids=!state.showAsteroids; btnAsteroids.classList.toggle('active',state.showAsteroids); });
+      document.querySelectorAll('.focus-btn').forEach(b=>{
+        b.addEventListener('click', ()=>{
+          const pid=b.dataset.planet;
+          if(pid==='sun'){
+            state.focusTarget=null; state.targetCamX=0; state.targetCamY=0; state.targetCamZoom=0.45;
+          }else{
+            const p=PLANETS.find(p=>p.id===pid);
+            if(p){ state.focusTarget=p.id; state.targetCamZoom=0.3; state.selectedPlanetId=p.id; showInfoPanel(p); }
+          }
+          state.velocityX=0; state.velocityY=0; updateFocusUI();
+        });
+      });
+      resizeCanvas();
+      setupInput();
+      generateStarfield();
+      updatePauseBtn(); updateSpeedDisplay(); updateOrbitBtn(); updateLabelBtn();
+      state.lastTime=performance.now(); state.fpsLastTime=performance.now();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
